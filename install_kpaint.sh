@@ -56,7 +56,7 @@ curl -L -o "$DMG_FILE" "$DMG_URL"
 
 echo "==> Mounting DMG..."
 
-MOUNT_POINT=$(hdiutil attach "$DMG_FILE" -nobrowse | awk '/Volumes/ {print substr($0, index($0,$3))}' | tail -1)
+MOUNT_POINT=$(diskutil image attach --nobrowse "$DMG_FILE" | awk -F'\t' '$3 ~ /^\/Volumes\// {print $3}' | tail -1)
 
 echo "Mounted at:"
 echo "$MOUNT_POINT"
@@ -76,7 +76,7 @@ sudo rm -rf "$APP_DST"
 sudo cp -R "$APP_SRC" "$APP_DST"
 
 echo "==> Unmounting DMG..."
-hdiutil detach "$MOUNT_POINT"
+diskutil eject "$MOUNT_POINT"
 
 if [[ "$DO_ICON" == "true" ]]; then
 	echo "==> Downloading SVG icon..."
@@ -164,6 +164,12 @@ if ! /usr/libexec/PlistBuddy -c "Print :NSRequiresAquaSystemAppearance" "$PLIST"
         -c "Add :NSRequiresAquaSystemAppearance bool true" \
         "$PLIST"
 fi
+
+# Changing the icon and Info.plist invalidates KDE's signature, and macOS then
+# blocks the app after a reboot. Sign it again locally, after all changes.
+echo "==> Re-signing app..."
+sudo codesign --force --deep --sign - "$APP_DST"
+codesign --verify --deep --strict "$APP_DST"
 
 echo "==> Launching application..."
 open "$APP_DST" || true
